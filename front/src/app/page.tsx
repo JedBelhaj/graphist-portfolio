@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ACCENT_WASH, INK } from "@/lib/brand";
 import { getContent } from "@/lib/cms";
 import { SEAM_STICKERS } from "@/lib/content";
@@ -13,6 +14,23 @@ import Services from "@/components/Services";
 import Packages from "@/components/Packages";
 import AboutIntro from "@/components/AboutIntro";
 import Countries from "@/components/Countries";
+
+/* The layout's "./" can't be used here: on the live site, a regenerated home
+   page resolves it to /index. openGraph is repeated in full because a page's
+   openGraph replaces the layout's instead of merging with it. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { brand, seo } = await getContent();
+  return {
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      siteName: brand.name,
+      title: seo.title,
+      description: seo.description,
+      url: "/",
+    },
+  };
+}
 
 /* Home is the short version of everything: each section is a teaser that
    hands off to its own page. Header and footer come from the layout. */
