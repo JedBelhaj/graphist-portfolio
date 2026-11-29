@@ -38,14 +38,16 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: brand.name,
       title: seo.title,
       description: seo.description,
-      url: "/",
+      url: "./",
     },
     twitter: {
       card: "summary_large_image",
       title: seo.title,
       description: seo.description,
     },
-    robots: { index: false, follow: false },
+    /* "./" resolves to each page's own path on the main domain, so Google
+       lists that address and not the vercel.app copy of the same page. */
+    alternates: { canonical: "./" },
   };
 }
 

@@ -21,8 +21,9 @@ Real work, once the bulk tools exist:
 - [ ] Web design: real site screenshots for `WEB_SHOTS`, then pass `wireframe={false}` to `BrowserFrame`.
 
 Later, by choice:
-- [ ] Custom domain: buy it, add it in Vercel → Domains, change `domain` in `brand.ts` (now soltani-eight.vercel.app).
-- [ ] Let Google index the site: remove `robots: { index: false }` in `front/src/app/layout.tsx`, add sitemap.xml and robots.txt.
+- [x] Custom domain: www.soltanistudios.com (Namecheap DNS, hosted on Vercel).
+- [x] Let Google index the site: `noindex` removed, sitemap.xml and robots.txt added.
+- [ ] After that is merged: submit the sitemap in Search Console.
 - [ ] Visitor stats (Vercel Analytics is cookie-free; add a line to the privacy page if added).
 
 ## A. Content and assets
