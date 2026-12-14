@@ -28,9 +28,12 @@ export default async function SiteFooter() {
           </Link>
         </div>
 
-        {/* Links */}
-        <div className="grid grid-cols-2 gap-10 lg:grid-cols-4">
-          <div className="relative col-span-2 aspect-[2.88/3.2] max-w-[272px] overflow-hidden rounded-xl">
+        {/* Links. Phones: photo, then the columns below it (Connect under
+            Navigation, since half the width can't hold the email address on
+            one line). From md: one row, photo left and the columns grouped on
+            the right, so no width leaves half the footer empty. */}
+        <div className="grid grid-cols-2 gap-10 md:flex md:items-start md:justify-between">
+          <div className="relative col-span-2 aspect-[2.88/3.2] w-full max-w-[272px] shrink-0 overflow-hidden rounded-xl md:w-[220px] lg:w-[272px]">
             <img
               src={images.founder}
               alt={`${brand.founder}, founder of ${brand.name}`}
@@ -47,27 +50,32 @@ export default async function SiteFooter() {
             </div>
           </div>
 
-          <FooterCol
-            title="Navigation"
-            links={[
-              ["Home", "/"],
-              ["Services", "/services"],
-              ["Photography", "/work/photography"],
-              ["Videography", "/work/videography"],
-              ["Web Design", "/work/web-design"],
-              ["About us", "/about"],
-              ["FAQ", "/contact#faq"],
-            ]}
-          />
-          <FooterCol
-            title="Connect"
-            links={[
-              ["Instagram", brand.instagram],
-              ["Facebook", brand.facebook],
-              ["LinkedIn", brand.linkedin],
-              [brand.email, `mailto:${brand.email}`],
-            ]}
-          />
+          {/* `contents` on phones so both columns sit in the grid above; a
+              row of their own from md. */}
+          <div className="contents md:flex md:gap-16 lg:gap-24">
+            <FooterCol
+              title="Navigation"
+              links={[
+                ["Home", "/"],
+                ["Services", "/services"],
+                ["Photography", "/work/photography"],
+                ["Videography", "/work/videography"],
+                ["Web Design", "/work/web-design"],
+                ["About us", "/about"],
+                ["FAQ", "/contact#faq"],
+              ]}
+            />
+            <FooterCol
+              title="Connect"
+              className="col-span-2 sm:col-span-1"
+              links={[
+                ["Instagram", brand.instagram],
+                ["Facebook", brand.facebook],
+                ["LinkedIn", brand.linkedin],
+                [brand.email, `mailto:${brand.email}`],
+              ]}
+            />
+          </div>
         </div>
 
         {/* Bottom bar */}
