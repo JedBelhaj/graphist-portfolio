@@ -459,20 +459,18 @@ function build(raw: Raw | null) {
   type RawPhoto = { image?: Img | null; alt?: string | null; hidden?: boolean | null };
 
   const clipTiles = (videos: (RawVideo | null)[] | null | undefined): VideoTile[] =>
-    (videos ?? []).flatMap((v) =>
-      v && (hasImage(v.poster) || v.clip || v.link || v.stream) && !v.hidden
-        ? [
-            {
-              ...videoMedia(v, 1600),
-              alt: v.title ?? "",
-              href: v.link ?? undefined,
-              /* A Mux video's real shape wins over the Format setting, which
-                 defaults to Landscape and was often left on it for reels. */
-              tall: v.aspect ? portrait(v.aspect) : v.format === "vertical",
-            },
-          ]
-        : [],
-    );
+    (videos ?? []).flatMap((v) => {
+      if (!v || !(hasImage(v.poster) || v.clip || v.link || v.stream) || v.hidden) return [];
+      /* A Mux video's real shape wins over the Format setting, which
+         defaults to Landscape and was often left on it for reels. */
+      const tall = v.aspect ? portrait(v.aspect) : v.format === "vertical";
+      const media = videoMedia(v, 1600);
+      /* Every tile is 9:16 (VideoSections.tsx), so a landscape video shows
+         only its middle third: its Mux still is fetched at full 1080p
+         height rather than 1080 wide, or that third would look soft. */
+      if (!tall && v.stream && !hasImage(v.poster)) media.src = muxStill(v.stream, 1920);
+      return [{ ...media, alt: v.title ?? "", href: v.link ?? undefined, tall }];
+    });
   const photoTilesOf = (photos: (RawPhoto | null)[] | null | undefined): MediaTile[] => {
     const shots = (photos ?? []).flatMap((p) =>
       p && hasImage(p.image) && !p.hidden ? [{ src: imageUrl(p.image, 1800), alt: p.alt ?? "" }] : [],

@@ -57,7 +57,8 @@ function Section({ s, n }: { s: VideoSection; n: number }) {
 
 /* ---------- The videos ---------- */
 
-/* One video. Landscape is 16:9 and vertical 9:16, never cropped to the other.
+/* One video, always a 9:16 tile: a landscape video is cropped to its middle
+   here, and plays whole in the lightbox (which still goes by `tall`).
    The title slides up on hover (always shown on touch screens, which have no
    hover), and a play badge marks anything with a clip or a film link. */
 function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
@@ -67,7 +68,7 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-label={isVideo ? (v.alt ? `Play: ${v.alt}` : "Play the video") : v.alt ? `View: ${v.alt}` : "View"}
-      className={`group relative block w-full cursor-pointer overflow-hidden rounded-2xl bg-white/5 ${v.tall ? "aspect-[9/16]" : "aspect-video"}`}
+      className={`group relative block w-full cursor-pointer overflow-hidden rounded-2xl bg-white/5 aspect-[9/16]`}
     >
       <div className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.04]">
         <TileMedia src={v.src} video={v.video} stream={v.stream} alt={v.alt} />
@@ -88,23 +89,17 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
   );
 }
 
-/* The column count follows what the category holds, now the videos have the
-   full width: verticals sit up to four abreast, landscape films two (or one
-   alone), and a mix splits into three. A lone vertical is held to a
-   phone-ish width rather than filling the row at 9:16. */
+/* Every tile is 9:16, so they sit up to four abreast. A lone video is held
+   to a phone-ish width rather than filling the row. */
 function Videos({ videos, open }: { videos: VideoTile[]; open: (i: number) => void }) {
-  const tall = videos.filter((v) => v.tall).length;
-  const cols =
-    tall === videos.length ? Math.min(4, videos.length) : tall === 0 ? Math.min(2, videos.length) : 3;
-
   return (
-    <div className={tall === 1 && videos.length === 1 ? "max-w-xs" : ""}>
+    <div className={videos.length === 1 ? "max-w-xs" : ""}>
       <Columns
-        cols={cols}
+        cols={Math.min(4, videos.length)}
         pieces={videos.map((v, i) => ({
           node: <Tile v={v} onOpen={() => open(i)} />,
-          tall: v.tall,
-          h: v.tall ? 16 / 9 : 9 / 16,
+          tall: true,
+          h: 16 / 9,
         }))}
       />
     </div>
