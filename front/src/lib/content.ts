@@ -137,20 +137,24 @@ export const SEAM_STICKERS = {
     ],
   },
   services: {
-    groups: [
-      seam(
-        "adobe-pack",
-        "w-14 -top-[44px] right-[30%] lg:w-24 lg:-top-[80px] lg:right-[22%]",
-        -8,
-        -14,
-      ),
-    ],
+    /* The coin and the Adobe pack sit level with each other on the same
+       join, one each side. On desktop the pack is centred under the last
+       toolbox icon (Facebook): that row ends at the content edge, which is
+       72px in from the page or the 1180px column's edge, whichever is
+       further, and the icon's middle is 20px inside it (-23px rather than
+       -28px makes up for the pack's tilt). */
     packages: [
       seam(
         "coin-100",
         "w-14 top-[6px] left-[4%] lg:w-24 lg:top-[10px] lg:left-[5%]",
         -10,
         -14,
+      ),
+      seam(
+        "adobe-pack",
+        "w-14 top-[6px] right-[4%] lg:w-24 lg:top-[10px] lg:right-[calc(max(72px,(100%_-_1180px)/2)_-_23px)]",
+        8,
+        14,
       ),
     ],
   },

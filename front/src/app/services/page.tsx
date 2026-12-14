@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { getContent } from "@/lib/cms";
 import { SEAM_STICKERS } from "@/lib/content";
 import PageHero from "@/components/PageHero";
-import ServiceGroups from "@/components/ServiceGroups";
 import StickerSeam from "@/components/StickerSeam";
 import Packages from "@/components/Packages";
 import Toolbox from "@/components/Toolbox";
@@ -21,9 +20,6 @@ export default async function ServicesPage() {
       <PageHero eyebrow={hero.eyebrow} title={hero.title} accent={hero.accent || undefined}>
         {hero.body || undefined}
       </PageHero>
-
-      <StickerSeam stickers={SEAM_STICKERS.services.groups} />
-      <ServiceGroups />
 
       <Toolbox />
 
