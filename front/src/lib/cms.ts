@@ -25,7 +25,7 @@ import {
   SERVICES,
   SERVICES_PHOTO,
   STUDIO_PHOTO,
-  ABOUT_CUTOUT,
+  ABOUT_VIDEO,
   ABOUT_STUDIO_PHOTO,
   TEAM,
   TESTIMONIALS,
@@ -514,7 +514,7 @@ function build(raw: Raw | null) {
       studio: img(s.studioPhoto, STUDIO_PHOTO, 1200),
       founder: img(s.founderPortrait, FOUNDER_PORTRAIT, 700),
       services: SERVICES_PHOTO,
-      aboutCutout: ABOUT_CUTOUT,
+      aboutVideo: ABOUT_VIDEO,
       aboutStudio: ABOUT_STUDIO_PHOTO,
     },
     footer: {
