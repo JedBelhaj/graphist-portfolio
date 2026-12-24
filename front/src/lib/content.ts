@@ -30,14 +30,13 @@ export const FOUNDER_PORTRAIT = "/photos/oussama-founder.webp";
    around it. Sized to that section's 400x575 box (at 2x). Not in the studio
    yet, so it isn't editable there. */
 export const SERVICES_PHOTO = "/photos/oussama-laptop.webp";
-/* The About page's own pair, so it doesn't repeat the home page: a film for
-   the arch in its intro and an on-set shot for the About section. Not in the
-   studio yet either.
-
-   The film is "Meet Oussama Soltani" from the studio's Videos, by its Mux
-   playback ID. Deleting or re-uploading that video in the studio breaks it
-   here; to change it, put the new video's playback ID in. (The cut-out it
-   replaced is still in public/photos/oussama-phone-cutout.webp.) */
+/* The About page's own pair, so it doesn't repeat the home page: a cut-out
+   for the arch in its intro (same 1152x2048 canvas as the hero) and an on-set
+   shot for the About section. Not in the studio yet either. */
+export const ABOUT_CUTOUT = "/photos/oussama-phone-cutout.webp";
+/* The home page's About teaser plays "Meet Oussama Soltani" from the studio's
+   Videos, by its Mux playback ID. Deleting or re-uploading that video in the
+   studio breaks it here; to change it, put the new video's playback ID in. */
 export const ABOUT_VIDEO = "LRtglY7PBGeqVBDcyAEReD9nGIYQn5CIJ018o67akRmw";
 export const ABOUT_STUDIO_PHOTO = "/photos/oussama-desk.webp";
 

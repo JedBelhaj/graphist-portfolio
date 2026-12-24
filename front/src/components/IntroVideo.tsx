@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { muxFilm, muxStill } from "@/lib/mux";
 import { useStream } from "@/lib/useStream";
@@ -9,13 +9,19 @@ import { useStream } from "@/lib/useStream";
 const BUTTON =
   "flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-black/35 text-white ring-1 ring-white/30 backdrop-blur-md transition-colors hover:bg-black/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-/* The About page's intro film, playing in place in a 9:16 frame.
+/* The home page's About teaser film, playing in place in a 9:16 frame.
 
-   It plays silently on a loop while at least a quarter of it is on screen,
-   like a social feed, and pauses once scrolled away. "Sound on" (or a tap on
-   the picture) turns the sound on, and the first time also starts the film
-   over, so the intro is heard from its first word. The pause button stops
-   it for good, until play is pressed.
+   It plays on a loop, with sound, while at least a quarter of it is on
+   screen, and pauses once scrolled away. Browsers only allow sound once the
+   visitor has clicked, tapped or pressed a key somewhere on the page
+   (scrolling doesn't count). Until then it plays silently, and the next
+   click, tap or key press anywhere turns the sound on. The first time sound
+   comes on after a silent stretch, the film starts over, so the intro is
+   heard from its first word.
+
+   The mute button (or a tap on the picture) mutes it, and then no tap
+   elsewhere turns the sound back on; only the button does. The pause button
+   stops it for good, until play is pressed.
 
    Under reduced motion nothing starts by itself: the still shows with a play
    button, and pressing it plays with sound.
@@ -28,13 +34,18 @@ export default function IntroVideo({ stream, label }: { stream: string; label: s
   const [inView, setInView] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(true);
-  /* Sound has been turned on at least once. */
-  const [heard, setHeard] = useState(false);
+  const [muted, setMuted] = useState(false);
+  /* Playing silently because the browser refused sound: the next click, tap
+     or key press on the page turns it on. */
+  const [waiting, setWaiting] = useState(false);
+  /* The visitor pressed mute. */
+  const userMuted = useRef(false);
+  /* The film has played with sound. */
+  const heard = useRef(false);
   /* null until the visitor presses play or pause; until then it plays
      whenever it's on screen (unless reduced motion is on). */
   const [wanted, setWanted] = useState<boolean | null>(null);
-  /* The browser refused to start it silently (iPhone low power mode). */
+  /* The browser refused to start it even silently (iPhone low power mode). */
   const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
@@ -54,33 +65,71 @@ export default function IntroVideo({ stream, label }: { stream: string; label: s
     if (videoRef.current) videoRef.current.muted = muted;
   }, [muted]);
 
+  /* Sound on. Only ever called from a click, tap or key press: browsers
+     allow sound only inside one, and Chrome pauses a video that's unmuted
+     outside one. */
+  const soundOn = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (!heard.current) v.currentTime = 0;
+    heard.current = true;
+    userMuted.current = false;
+    v.muted = false;
+    setMuted(false);
+    setWaiting(false);
+  }, []);
+
   const shouldPlay = inView && (wanted ?? !reduced);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     /* Also on canplay: the stream may attach after it comes into view.
-       play() rejects if the browser blocks autoplay (iPhone low power mode);
-       the still stays and the play button shows. */
-    const sync = () =>
-      shouldPlay
-        ? v.play().catch((e: DOMException) => e.name === "NotAllowedError" && setBlocked(true))
-        : v.pause();
+       It tries with sound first. If the browser refuses (no click or tap on
+       the page yet), it plays silently instead; if it refuses that too
+       (iPhone low power mode), the still stays and the play button shows. */
+    const sync = () => {
+      if (!shouldPlay) return v.pause();
+      if (!v.paused) return;
+      v.play()
+        .then(() => {
+          if (!v.muted) heard.current = true;
+        })
+        .catch((e: DOMException) => {
+          if (e.name !== "NotAllowedError") return;
+          if (v.muted) return setBlocked(true);
+          v.muted = true;
+          setMuted(true);
+          setWaiting(true);
+          v.play().catch((e2: DOMException) => e2.name === "NotAllowedError" && setBlocked(true));
+        });
+    };
     sync();
     v.addEventListener("canplay", sync);
     return () => v.removeEventListener("canplay", sync);
   }, [shouldPlay]);
 
+  /* While it plays silently, the next click, tap or key press anywhere on
+     the page turns the sound on. Not one on the film itself: its own buttons
+     handle those. A touch that ended a scroll, or a key like Escape, doesn't
+     count as one for the browser, so it's skipped (userActivation.isActive). */
+  useEffect(() => {
+    if (!waiting) return;
+    const onGesture = (e: Event) => {
+      if (frameRef.current?.contains(e.target as Node)) return;
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      soundOn();
+    };
+    const events = ["pointerup", "touchend", "keydown"] as const;
+    events.forEach((t) => document.addEventListener(t, onGesture, true));
+    return () => events.forEach((t) => document.removeEventListener(t, onGesture, true));
+  }, [waiting, soundOn]);
+
   /* Played straight from the click, not from an effect after it: iPhones
      only allow sound when play() runs inside the tap itself. */
-  const playNow = (withSound: boolean) => {
+  const playNow = () => {
     const v = videoRef.current;
     if (!v) return;
-    if (withSound) {
-      if (!heard) v.currentTime = 0;
-      v.muted = false;
-      setMuted(false);
-      setHeard(true);
-    }
+    if (!userMuted.current) soundOn();
     setWanted(true);
     v.play().catch(() => {});
   };
@@ -90,14 +139,18 @@ export default function IntroVideo({ stream, label }: { stream: string; label: s
       setWanted(false);
       videoRef.current?.pause();
     } else {
-      /* Pressing play under reduced motion is the first start: with sound. */
-      playNow(reduced && !heard);
+      playNow();
     }
   };
 
   const toggleSound = () => {
-    if (muted) playNow(true);
-    else setMuted(true);
+    if (muted) {
+      userMuted.current = false;
+      playNow();
+    } else {
+      userMuted.current = true;
+      setMuted(true);
+    }
   };
 
   return (
@@ -109,7 +162,6 @@ export default function IntroVideo({ stream, label }: { stream: string; label: s
         ref={videoRef}
         poster={muxStill(stream, 680)}
         aria-label={label}
-        muted
         loop
         playsInline
         preload="metadata"
@@ -139,10 +191,9 @@ export default function IntroVideo({ stream, label }: { stream: string; label: s
             type="button"
             aria-label={muted ? "Turn sound on" : "Mute"}
             onClick={toggleSound}
-            className={`${BUTTON} ${muted && !heard ? "px-4 text-sm font-medium" : "w-10"}`}
+            className={`${BUTTON} w-10`}
           >
             {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
-            {muted && !heard && <span>Sound on</span>}
           </button>
           {playing && (
             <button type="button" aria-label="Pause" onClick={togglePlay} className={`${BUTTON} w-10`}>
