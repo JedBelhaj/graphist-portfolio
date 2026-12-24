@@ -9,7 +9,7 @@ import { useStream } from "@/lib/useStream";
 const BUTTON =
   "flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-black/35 text-white ring-1 ring-white/30 backdrop-blur-md transition-colors hover:bg-black/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-/* The About page's intro film, playing in place in a 9:16 frame.
+/* The home page's About teaser film, playing in place in a 9:16 frame.
 
    It plays silently on a loop while at least a quarter of it is on screen,
    like a social feed, and pauses once scrolled away. "Sound on" (or a tap on
