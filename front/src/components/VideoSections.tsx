@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Play } from "lucide-react";
 import { ACCENT, FONT_DISPLAY } from "@/lib/brand";
 import type { VideoSection, VideoTile } from "@/lib/cms";
@@ -57,8 +57,9 @@ function Section({ s, n }: { s: VideoSection; n: number }) {
 
 /* ---------- The videos ---------- */
 
-/* One video, always a 9:16 tile: a landscape video is cropped to its middle
-   here, and plays whole in the lightbox (which still goes by `tall`).
+/* One video at its own shape: vertical 9:16, landscape 16:9, never cropped
+   to the other. Tiles sit edge to edge with square corners, so a category
+   reads as one wall of work.
    The title slides up on hover (always shown on touch screens, which have no
    hover), and a play badge marks anything with a clip or a film link. */
 function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
@@ -68,7 +69,7 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-label={isVideo ? (v.alt ? `Play: ${v.alt}` : "Play the video") : v.alt ? `View: ${v.alt}` : "View"}
-      className={`group relative block w-full cursor-pointer overflow-hidden rounded-2xl bg-white/5 aspect-[9/16]`}
+      className={`group relative block w-full cursor-pointer overflow-hidden bg-white/5 ${v.tall ? "aspect-[9/16]" : "aspect-video"}`}
     >
       <div className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.04]">
         <TileMedia src={v.src} video={v.video} stream={v.stream} alt={v.alt} />
@@ -89,17 +90,21 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
   );
 }
 
-/* Every tile is 9:16, so they sit up to four abreast. A lone video is held
-   to a phone-ish width rather than filling the row. */
+/* The column count follows what the category holds: verticals sit up to
+   four abreast, landscape films two, and a mix splits into three. A lone
+   vertical is held to a phone-ish width rather than filling the row. */
 function Videos({ videos, open }: { videos: VideoTile[]; open: (i: number) => void }) {
+  const tall = videos.filter((v) => v.tall).length;
+  const cols =
+    tall === videos.length ? Math.min(4, videos.length) : tall === 0 ? Math.min(2, videos.length) : 3;
   return (
-    <div className={videos.length === 1 ? "max-w-xs" : ""}>
+    <div className={tall === 1 && videos.length === 1 ? "max-w-xs" : ""}>
       <Columns
-        cols={Math.min(4, videos.length)}
+        cols={cols}
         pieces={videos.map((v, i) => ({
           node: <Tile v={v} onOpen={() => open(i)} />,
-          tall: true,
-          h: 16 / 9,
+          tall: Boolean(v.tall),
+          h: v.tall ? 16 / 9 : 9 / 16,
         }))}
       />
     </div>
@@ -113,9 +118,10 @@ function Videos({ videos, open }: { videos: VideoTile[]; open: (i: number) => vo
    the original order.
 
    On desktop a vertical tile is never taller than the screen, less room for
-   the header: TALL_MAX caps its width at that height × 9/16 and centres it
-   in its column, which matters most when two or three verticals share a row. */
-const TALL_MAX = "lg:mx-auto lg:w-full lg:max-w-[calc((100svh_-_9rem)*9/16)]";
+   the header. The cap goes on the whole row, not on each tile: the row is
+   held to `cols` columns of (screen height - 9rem) × 9/16 and centred, and
+   every tile fills its column, so the tiles stay flush. Rows with no
+   vertical tile aren't capped. */
 type Piece = { node: ReactNode; tall: boolean; h: number };
 
 function Columns({ pieces, cols }: { pieces: Piece[]; cols: number }) {
@@ -124,15 +130,20 @@ function Columns({ pieces, cols }: { pieces: Piece[]; cols: number }) {
   pieces.forEach((p, i) => {
     const c = heights.indexOf(Math.min(...heights));
     buckets[c].push(i);
-    heights[c] += p.h + 0.06; // the gap, as a share of column width
+    heights[c] += p.h;
   });
 
+  const rowMax = pieces.some((p) => p.tall) ? `calc(${cols} * (100svh - 9rem) * 9 / 16)` : "none";
+
   return (
-    <div className="grid grid-flow-dense grid-cols-2 gap-3 sm:gap-4 lg:flex lg:items-start lg:gap-5">
+    <div
+      className="grid grid-flow-dense grid-cols-2 lg:mx-auto lg:flex lg:max-w-(--row-max) lg:items-start"
+      style={{ "--row-max": rowMax } as CSSProperties}
+    >
       {buckets.map((b, c) => (
-        <div key={c} className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-5">
+        <div key={c} className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col">
           {b.map((i) => (
-            <div key={i} style={{ order: i }} className={pieces[i].tall ? TALL_MAX : "col-span-2"}>
+            <div key={i} style={{ order: i }} className={pieces[i].tall ? "" : "col-span-2"}>
               {pieces[i].node}
             </div>
           ))}
