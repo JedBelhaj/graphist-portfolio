@@ -58,8 +58,8 @@ function Section({ s, n }: { s: VideoSection; n: number }) {
 /* ---------- The videos ---------- */
 
 /* One video at its own shape: vertical 9:16, landscape 16:9, never cropped
-   to the other. Tiles sit edge to edge with square corners, so a category
-   reads as one wall of work.
+   to the other. Tiles sit 6px apart with slightly rounded corners, so a
+   category reads as one wall of work.
    The title slides up on hover (always shown on touch screens, which have no
    hover), and a play badge marks anything with a clip or a film link. */
 function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
@@ -69,7 +69,7 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-label={isVideo ? (v.alt ? `Play: ${v.alt}` : "Play the video") : v.alt ? `View: ${v.alt}` : "View"}
-      className={`group relative block w-full cursor-pointer overflow-hidden bg-white/5 ${v.tall ? "aspect-[9/16]" : "aspect-video"}`}
+      className={`group relative block w-full cursor-pointer overflow-hidden rounded-lg bg-white/5 ${v.tall ? "aspect-[9/16]" : "aspect-video"}`}
     >
       <div className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.04]">
         <TileMedia src={v.src} video={v.video} stream={v.stream} alt={v.alt} />
@@ -119,9 +119,11 @@ function Videos({ videos, open }: { videos: VideoTile[]; open: (i: number) => vo
 
    On desktop a vertical tile is never taller than the screen, less room for
    the header. The cap goes on the whole row, not on each tile: the row is
-   held to `cols` columns of (screen height - 9rem) × 9/16 and centred, and
-   every tile fills its column, so the tiles stay flush. Rows with no
-   vertical tile aren't capped. */
+   held to `cols` columns of (screen height - 9rem) × 9/16 plus the gaps
+   between them, and centred. Every tile fills its column, so the space
+   across matches the space down. Rows with no vertical tile aren't capped. */
+const GAP_PX = 6; // gap-1.5, used by the grid and the columns below
+
 type Piece = { node: ReactNode; tall: boolean; h: number };
 
 function Columns({ pieces, cols }: { pieces: Piece[]; cols: number }) {
@@ -130,18 +132,18 @@ function Columns({ pieces, cols }: { pieces: Piece[]; cols: number }) {
   pieces.forEach((p, i) => {
     const c = heights.indexOf(Math.min(...heights));
     buckets[c].push(i);
-    heights[c] += p.h;
+    heights[c] += p.h + 0.02; // the gap, as a share of column width
   });
 
-  const rowMax = pieces.some((p) => p.tall) ? `calc(${cols} * (100svh - 9rem) * 9 / 16)` : "none";
+  const rowMax = pieces.some((p) => p.tall) ? `calc(${cols} * (100svh - 9rem) * 9 / 16 + ${(cols - 1) * GAP_PX}px)` : "none";
 
   return (
     <div
-      className="grid grid-flow-dense grid-cols-2 lg:mx-auto lg:flex lg:max-w-(--row-max) lg:items-start"
+      className="grid grid-flow-dense grid-cols-2 gap-1.5 lg:mx-auto lg:flex lg:max-w-(--row-max) lg:items-start"
       style={{ "--row-max": rowMax } as CSSProperties}
     >
       {buckets.map((b, c) => (
-        <div key={c} className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col">
+        <div key={c} className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-1.5">
           {b.map((i) => (
             <div key={i} style={{ order: i }} className={pieces[i].tall ? "" : "col-span-2"}>
               {pieces[i].node}
