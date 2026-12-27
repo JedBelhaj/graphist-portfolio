@@ -103,7 +103,7 @@ const V = 9 / 16;
 const H = 16 / 9;
 const MIN_SUM = 2.2;
 const MAX_SUM = 4.7;
-const MAX_PER_ROW = 6;
+const MAX_PER_ROW = 4;
 const GAP_PX = 6; // gap-1.5
 
 /* justified: fills the width
@@ -128,9 +128,9 @@ const FEATURE: Mix = { v: 1, h: 2, feature: true };
 
 /* Picks the rows for v verticals and h landscapes by trying every combination
    and keeping the cheapest. Worst first: the same row twice running (only
-   unavoidable when a category is nearly all landscape, where two abreast is the one
-   row that fits), a partial last row, one of each (two very big videos),
-   crowded rows, rows of a single format.
+   unavoidable when a category is nearly all one format, where VVVV or HH is
+   the one full row that fits), a partial last row, one of each (two very big
+   videos), rows of a single format.
    A feature block may take every fourth place, starting with the second. */
 function planRows(v: number, h: number): Mix[] {
   type Plan = { cost: number; mix?: Mix; next?: Plan };
@@ -156,7 +156,6 @@ function planRows(v: number, h: number): Mix[] {
         next.cost +
         (mix.feature ? -1 : 0) +
         (repeat ? 100 : 0) +
-        Math.max(0, mix.v + mix.h - 4) * 2 +
         (mix.v + mix.h === 2 && !single ? 4 : 0) +
         (single && isMixed ? 1 : 0);
       if (cost < best.cost) best = { cost, mix, next };
