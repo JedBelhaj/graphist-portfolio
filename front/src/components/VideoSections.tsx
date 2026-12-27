@@ -97,19 +97,19 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
 /* Justified rows: everything in a row has the same height and the row fills
    the full width. That works when each video's share of the width is its
    aspect ratio, so a row's height is set by the sum of its ratios. Sums from
-   MIN_SUM to MAX_SUM make good rows; below that they'd be too tall, above it
-   too small. */
+   MIN_SUM to MAX_SUM make good rows (three verticals is the lowest); below
+   that they'd be too tall, above it too small. */
 const V = 9 / 16;
 const H = 16 / 9;
-const MIN_SUM = 2.2;
+const MIN_SUM = 1.6;
 const MAX_SUM = 4.7;
 const MAX_PER_ROW = 4;
 const GAP_PX = 6; // gap-1.5
 
 /* justified: fills the width
    feature:   one vertical beside two stacked landscapes
-   partial:   a last row too short to fill the width, centred at the height of
-              the row above */
+   partial:   one or two verticals left over, too few to fill the width: kept
+              at the height of the row above, on the left */
 type Row = { kind: "justified" | "feature" | "partial"; videos: VideoTile[]; flip?: boolean };
 
 /* What a row holds: v verticals and h landscapes. */
@@ -117,9 +117,10 @@ type Mix = { v: number; h: number; feature?: boolean };
 
 const sumOf = (m: Mix) => m.v * V + m.h * H;
 
+/* Fullest first, so a tie puts the row of four before the row of three. */
 const MIXES: Mix[] = [];
 for (let h = 0; h <= MAX_PER_ROW; h++) {
-  for (let v = 0; v + h <= MAX_PER_ROW; v++) {
+  for (let v = MAX_PER_ROW - h; v >= 0; v--) {
     const sum = sumOf({ v, h });
     if (sum >= MIN_SUM && sum <= MAX_SUM) MIXES.push({ v, h });
   }
@@ -127,10 +128,10 @@ for (let h = 0; h <= MAX_PER_ROW; h++) {
 const FEATURE: Mix = { v: 1, h: 2, feature: true };
 
 /* Picks the rows for v verticals and h landscapes by trying every combination
-   and keeping the cheapest. Worst first: the same row twice running (only
-   unavoidable when a category is nearly all one format, where VVVV or HH is
-   the one full row that fits), a partial last row, one of each (two very big
-   videos), rows of a single format.
+   and keeping the cheapest. Filling the width comes first, so worst to least
+   bad: a partial last row, a landscape alone on a row, one of each (two very
+   big videos), the same row twice running, rows of a single format. Six
+   verticals go 3 + 3, seven 4 + 3, nine 3 + 3 + 3; five can only go 4 + 1.
    A feature block may take every fourth place, starting with the second. */
 function planRows(v: number, h: number): Mix[] {
   type Plan = { cost: number; mix?: Mix; next?: Plan };
@@ -146,7 +147,7 @@ function planRows(v: number, h: number): Mix[] {
     /* A partial row takes the height of the row above, and a feature block is
        too tall for that. */
     let best: Plan =
-      sumOf({ v, h }) < MIN_SUM && !last?.feature ? { cost: 20, mix: { v, h } } : { cost: Infinity };
+      sumOf({ v, h }) < MIN_SUM && !last?.feature ? { cost: 1000, mix: { v, h } } : { cost: Infinity };
     for (const mix of slot === 1 ? [FEATURE, ...MIXES] : MIXES) {
       if (mix.v > v || mix.h > h) continue;
       const single = mix.v === 0 || mix.h === 0;
@@ -155,8 +156,9 @@ function planRows(v: number, h: number): Mix[] {
       const cost =
         next.cost +
         (mix.feature ? -1 : 0) +
-        (repeat ? 100 : 0) +
-        (mix.v + mix.h === 2 && !single ? 4 : 0) +
+        (repeat ? 10 : 0) +
+        (mix.v + mix.h === 1 ? 500 : 0) +
+        (mix.v === 1 && mix.h === 1 ? 15 : 0) +
         (single && isMixed ? 1 : 0);
       if (cost < best.cost) best = { cost, mix, next };
     }
@@ -218,7 +220,7 @@ function partialWidth(v: VideoTile, above: Row | undefined) {
 
 /* From sm up, the rows. Below it the rows dissolve (display: contents) into
    one two-column grid: landscapes take the full width, verticals go two per
-   row, and an odd last vertical is centred at the end.
+   row, and an odd last vertical goes at the end, on the left.
 
    A feature block's vertical is as tall as the two landscapes plus the gap:
    with T that height, W = 9T/16 + gap + 8(T - gap)/9, which makes the vertical
@@ -240,7 +242,7 @@ function Videos({ rows, open }: { rows: Row[]; open: (i: number) => void }) {
             const phone = !v.tall
               ? "max-sm:col-span-2"
               : index === oddTall
-                ? "max-sm:order-last max-sm:col-span-2 max-sm:w-[calc(50%-3px)] max-sm:justify-self-center"
+                ? "max-sm:order-last"
                 : "";
             return (
               <div key={i} style={style} className={`min-w-0 ${phone} ${row.kind === "feature" ? featurePlace(row, i) : ""}`}>
@@ -255,8 +257,7 @@ function Videos({ rows, open }: { rows: Row[]; open: (i: number) => void }) {
 }
 
 function rowClass(row: Row) {
-  if (row.kind === "justified") return "sm:flex";
-  if (row.kind === "partial") return "sm:flex sm:justify-center";
+  if (row.kind !== "feature") return "sm:flex";
   return row.flip
     ? "sm:grid sm:items-start sm:grid-cols-[minmax(0,1fr)_calc((100%-6px/9)*81/209)]"
     : "sm:grid sm:items-start sm:grid-cols-[calc((100%-6px/9)*81/209)_minmax(0,1fr)]";
