@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { Play } from "lucide-react";
 import { ACCENT, FONT_DISPLAY } from "@/lib/brand";
 import type { VideoSection, VideoTile } from "@/lib/cms";
@@ -24,7 +24,7 @@ export default function VideoSections({ sections }: { sections: VideoSection[] }
 
 function Section({ s, n }: { s: VideoSection; n: number }) {
   const [open, setOpen] = useState<number | null>(null);
-  const rows = arrange(s.videos);
+  const rows = useMemo(() => buildRows(s.videos), [s.videos]);
 
   return (
     <section aria-labelledby={`category-${n}`} className="mx-auto max-w-[1180px] px-5 py-10 sm:px-8 lg:py-8">
@@ -59,8 +59,8 @@ function Section({ s, n }: { s: VideoSection; n: number }) {
 
 /* ---------- The videos ---------- */
 
-/* One video at its own shape: vertical 9:16, landscape 16:9, never cropped
-   to the other. Tiles sit 6px apart with slightly rounded corners, so a
+/* One video, filling the box its row gives it (always 9:16 or 16:9, so it is
+   never cropped to the other). Tiles sit 6px apart with slightly rounded corners, so a
    category reads as one wall of work.
    The title slides up on hover (always shown on touch screens, which have no
    hover), and a play badge marks anything with a clip or a film link. On a
@@ -73,7 +73,7 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
       type="button"
       onClick={onOpen}
       aria-label={isVideo ? (v.alt ? `Play: ${v.alt}` : "Play the video") : v.alt ? `View: ${v.alt}` : "View"}
-      className={`group @container relative block w-full cursor-pointer overflow-hidden rounded-lg bg-white/5 ${v.tall ? "aspect-[9/16]" : "aspect-video"}`}
+      className="group @container relative block h-full w-full cursor-pointer overflow-hidden rounded-lg bg-white/5"
     >
       <div className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.04]">
         <TileMedia src={v.src} video={v.video} stream={v.stream} alt={v.alt} />
@@ -94,95 +94,178 @@ function Tile({ v, onOpen }: { v: VideoTile; onOpen: () => void }) {
   );
 }
 
-/* The only rows a category is built from, in the order they take turns:
-     left   a vertical, then two landscapes stacked beside it
-     right  the same, mirrored
-     four   four verticals
-     two    two landscapes
-   Same on every screen size. */
-type RowKind = "left" | "right" | "four" | "two";
-type Row = { kind: RowKind; videos: VideoTile[] };
+/* Justified rows: everything in a row has the same height and the row fills
+   the full width. That works when each video's share of the width is its
+   aspect ratio, so a row's height is set by the sum of its ratios. Sums from
+   MIN_SUM to MAX_SUM make good rows; below that they'd be too tall, above it
+   too small. */
+const V = 9 / 16;
+const H = 16 / 9;
+const MIN_SUM = 2.2;
+const MAX_SUM = 4.7;
+const MAX_PER_ROW = 6;
+const GAP_PX = 6; // gap-1.5
 
-/* Sorts a category's videos into rows. Verticals and landscapes each keep
-   their studio order. `mixed` (the number of left/right rows) is whatever
-   leaves the fewest empty places in the rows of four, and the most mixed rows
-   if that's a tie. Videos that can't fill a row (an odd landscape, say) go
-   last, at their normal size with the rest of the row left empty. */
-function arrange(videos: VideoTile[]): Row[] {
-  const tall = videos.filter((v) => v.tall);
-  const wide = videos.filter((v) => !v.tall);
+/* justified: fills the width
+   feature:   one vertical beside two stacked landscapes
+   partial:   a last row too short to fill the width, centred at the height of
+              the row above */
+type Row = { kind: "justified" | "feature" | "partial"; videos: VideoTile[]; flip?: boolean };
 
-  const emptyPlaces = (m: number) => (4 - ((tall.length - m) % 4)) % 4;
-  let mixed = 0;
-  for (let m = 1; m <= Math.min(tall.length, Math.floor(wide.length / 2)); m++) {
-    if (emptyPlaces(m) <= emptyPlaces(mixed)) mixed = m;
+/* What a row holds: v verticals and h landscapes. */
+type Mix = { v: number; h: number; feature?: boolean };
+
+const sumOf = (m: Mix) => m.v * V + m.h * H;
+
+const MIXES: Mix[] = [];
+for (let h = 0; h <= MAX_PER_ROW; h++) {
+  for (let v = 0; v + h <= MAX_PER_ROW; v++) {
+    const sum = sumOf({ v, h });
+    if (sum >= MIN_SUM && sum <= MAX_SUM) MIXES.push({ v, h });
   }
+}
+const FEATURE: Mix = { v: 1, h: 2, feature: true };
 
-  let fours = Math.floor((tall.length - mixed) / 4);
-  let twos = Math.floor((wide.length - mixed * 2) / 2);
-  const rows: Row[] = [];
-  let left = true;
-  const addMixed = () => {
-    if (mixed === 0) return;
-    mixed--;
-    const [v] = tall.splice(0, 1);
-    const pair = wide.splice(0, 2);
-    rows.push(left ? { kind: "left", videos: [v, ...pair] } : { kind: "right", videos: [...pair, v] });
-    left = !left;
+/* Picks the rows for v verticals and h landscapes by trying every combination
+   and keeping the cheapest. Worst first: the same row twice running (only
+   unavoidable when a category is nearly all landscape, where two abreast is the one
+   row that fits), a partial last row, one of each (two very big videos),
+   crowded rows, rows of a single format.
+   A feature block may take every fourth place, starting with the second. */
+function planRows(v: number, h: number): Mix[] {
+  type Plan = { cost: number; mix?: Mix; next?: Plan };
+  const isMixed = v > 0 && h > 0;
+  const seen = new Map<string, Plan>();
+
+  const solve = (v: number, h: number, last: Mix | null, slot: number): Plan => {
+    if (v + h === 0) return { cost: 0 };
+    const key = [v, h, last?.v, last?.h, last?.feature, slot].join();
+    const known = seen.get(key);
+    if (known) return known;
+
+    /* A partial row takes the height of the row above, and a feature block is
+       too tall for that. */
+    let best: Plan =
+      sumOf({ v, h }) < MIN_SUM && !last?.feature ? { cost: 20, mix: { v, h } } : { cost: Infinity };
+    for (const mix of slot === 1 ? [FEATURE, ...MIXES] : MIXES) {
+      if (mix.v > v || mix.h > h) continue;
+      const single = mix.v === 0 || mix.h === 0;
+      const repeat = single && last?.v === mix.v && last?.h === mix.h;
+      const next = solve(v - mix.v, h - mix.h, mix, (slot + 1) % 4);
+      const cost =
+        next.cost +
+        (mix.feature ? -1 : 0) +
+        (repeat ? 100 : 0) +
+        Math.max(0, mix.v + mix.h - 4) * 2 +
+        (mix.v + mix.h === 2 && !single ? 4 : 0) +
+        (single && isMixed ? 1 : 0);
+      if (cost < best.cost) best = { cost, mix, next };
+    }
+    seen.set(key, best);
+    return best;
   };
-  while (mixed + fours + twos > 0) {
-    addMixed();
-    addMixed();
-    if (fours > 0) {
-      fours--;
-      rows.push({ kind: "four", videos: tall.splice(0, 4) });
-    }
-    if (twos > 0) {
-      twos--;
-      rows.push({ kind: "two", videos: wide.splice(0, 2) });
-    }
-  }
-  if (tall.length > 0) rows.push({ kind: "four", videos: tall });
-  if (wide.length > 0) rows.push({ kind: "two", videos: wide });
+
+  const rows: Mix[] = [];
+  for (let p: Plan | undefined = solve(v, h, null, 0); p?.mix; p = p.next) rows.push(p.mix);
   return rows;
 }
 
-/* In a mixed row the vertical is exactly as tall as the two landscapes plus
-   the 6px between them, with nothing cropped. For a vertical x wide and
-   landscapes y wide: 16x/9 = 2(9y/16) + 6, so x = 81y/128 + 3.375px. */
-const ROW_CLASS: Record<RowKind, string> = {
-  left: "grid-cols-[calc((100%-9.375px)*81/209+3.375px)_minmax(0,1fr)]",
-  right: "grid-cols-[minmax(0,1fr)_calc((100%-9.375px)*81/209+3.375px)]",
-  four: "grid-cols-4",
-  two: "grid-cols-2",
-};
+/* Every order a row's videos can sit in ("VHH", "HVH", "HHV"), symmetrical
+   ones first. */
+function orders({ v, h }: Mix): string[] {
+  const all = (v: number, h: number): string[] =>
+    v + h === 0
+      ? [""]
+      : [
+          ...(v > 0 ? all(v - 1, h).map((o) => "V" + o) : []),
+          ...(h > 0 ? all(v, h - 1).map((o) => "H" + o) : []),
+        ];
+  const symmetrical = (o: string) => o === [...o].reverse().join("");
+  return all(v, h).sort((a, b) => Number(symmetrical(b)) - Number(symmetrical(a)));
+}
 
-/* On desktop a mixed row is never taller than the screen, less room for the
-   header. Its height is 81/209 × 16/9 of its width, so the cap is on the
-   width, and on the whole category so all its rows stay flush. */
+/* Deals the videos into the planned rows. Verticals and landscapes each keep
+   their studio order. A mix that comes up again takes its next order, so the
+   vertical moves around from row to row. */
+function buildRows(videos: VideoTile[]): Row[] {
+  const tall = videos.filter((v) => v.tall);
+  const wide = videos.filter((v) => !v.tall);
+  const used = new Map<string, number>();
+
+  return planRows(tall.length, wide.length).map((mix) => {
+    const key = mix.feature ? "feature" : `${mix.v},${mix.h}`;
+    const n = used.get(key) ?? 0;
+    used.set(key, n + 1);
+    if (mix.feature) {
+      return { kind: "feature", videos: [...tall.splice(0, 1), ...wide.splice(0, 2)], flip: n % 2 === 1 };
+    }
+    const options = orders(mix);
+    return {
+      kind: sumOf(mix) < MIN_SUM ? "partial" : "justified",
+      videos: [...options[n % options.length]].map((o) => (o === "V" ? tall : wide).splice(0, 1)[0]),
+    };
+  });
+}
+
+const ratio = (v: VideoTile) => (v.tall ? V : H);
+
+/* A partial row's tile: its width at the height of the row above. With no row
+   above, the height of four verticals. */
+function partialWidth(v: VideoTile, above: Row | undefined) {
+  const count = above?.videos.length ?? 4;
+  const sum = above ? above.videos.reduce((n, a) => n + ratio(a), 0) : 4 * V;
+  return `calc((100% - ${(count - 1) * GAP_PX}px) * ${ratio(v) / sum})`;
+}
+
+/* From sm up, the rows. Below it the rows dissolve (display: contents) into
+   one two-column grid: landscapes take the full width, verticals go two per
+   row, and an odd last vertical is centred at the end.
+
+   A feature block's vertical is as tall as the two landscapes plus the gap:
+   with T that height, W = 9T/16 + gap + 8(T - gap)/9, which makes the vertical
+   (W - gap/9) × 81/209 wide. */
 function Videos({ rows, open }: { rows: Row[]; open: (i: number) => void }) {
-  const hasMixed = rows.some((r) => r.kind === "left" || r.kind === "right");
+  const all = rows.flatMap((row) => row.videos);
+  const oddTall = all.filter((v) => v.tall).length % 2 === 1 ? all.findLastIndex((v) => v.tall) : -1;
   const starts = rows.map((_, r) => rows.slice(0, r).reduce((n, row) => n + row.videos.length, 0));
+
   return (
-    <div
-      className={`flex flex-col gap-1.5 ${hasMixed ? "lg:mx-auto lg:max-w-[calc((100svh-9rem)*9/16*209/81)]" : ""}`}
-    >
+    <div className="grid grid-flow-dense grid-cols-2 gap-1.5 sm:flex sm:flex-col">
       {rows.map((row, r) => (
-        <div key={r} className={`grid items-start gap-1.5 ${ROW_CLASS[row.kind]}`}>
-          {row.videos.map((v, i) => (
-            <div key={i} className={mixedPlace(row.kind, i)}>
-              <Tile v={v} onOpen={() => open(starts[r] + i)} />
-            </div>
-          ))}
+        <div key={r} className={`contents sm:gap-1.5 ${rowClass(row)}`}>
+          {row.videos.map((v, i) => {
+            const index = starts[r] + i;
+            const style: CSSProperties = { aspectRatio: ratio(v) };
+            if (row.kind === "justified") style.flex = `${ratio(v)} 1 0`;
+            if (row.kind === "partial") style.flex = `0 0 ${partialWidth(v, rows[r - 1])}`;
+            const phone = !v.tall
+              ? "max-sm:col-span-2"
+              : index === oddTall
+                ? "max-sm:order-last max-sm:col-span-2 max-sm:w-[calc(50%-3px)] max-sm:justify-self-center"
+                : "";
+            return (
+              <div key={i} style={style} className={`min-w-0 ${phone} ${row.kind === "feature" ? featurePlace(row, i) : ""}`}>
+                <Tile v={v} onOpen={() => open(index)} />
+              </div>
+            );
+          })}
         </div>
       ))}
     </div>
   );
 }
 
-/* Where a mixed row's tile goes: the vertical spans both lines. */
-function mixedPlace(kind: RowKind, i: number) {
-  if (kind === "left") return ["row-span-2", "col-start-2", "col-start-2"][i];
-  if (kind === "right") return ["col-start-1 row-start-1", "col-start-1 row-start-2", "col-start-2 row-start-1 row-span-2"][i];
-  return "";
+function rowClass(row: Row) {
+  if (row.kind === "justified") return "sm:flex";
+  if (row.kind === "partial") return "sm:flex sm:justify-center";
+  return row.flip
+    ? "sm:grid sm:items-start sm:grid-cols-[minmax(0,1fr)_calc((100%-6px/9)*81/209)]"
+    : "sm:grid sm:items-start sm:grid-cols-[calc((100%-6px/9)*81/209)_minmax(0,1fr)]";
+}
+
+/* A feature block's videos are [vertical, landscape, landscape]. */
+function featurePlace(row: Row, i: number) {
+  if (i === 0) return row.flip ? "sm:col-start-2 sm:row-start-1 sm:row-span-2" : "sm:col-start-1 sm:row-start-1 sm:row-span-2";
+  const col = row.flip ? "sm:col-start-1" : "sm:col-start-2";
+  return `${col} ${i === 1 ? "sm:row-start-1" : "sm:row-start-2"}`;
 }
